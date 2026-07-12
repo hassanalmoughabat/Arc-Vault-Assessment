@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArcVault — Triage Results</title>
+<style>
+  :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 32px 20px; }
+  .wrap { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 1.6rem; margin: 0 0 4px; }
+  .sub { color: #94a3b8; margin: 0 0 24px; }
+  .stats { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
+  .stat { background: #1e293b; border-radius: 10px; padding: 12px 18px; }
+  .stat b { font-size: 1.5rem; display: block; }
+  .stat span { color: #94a3b8; font-size: .8rem; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 32px; font-size: .9rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #334155; }
+  th { color: #94a3b8; font-weight: 600; }
+  .card { background: #1e293b; border-radius: 12px; padding: 18px; margin-bottom: 16px; border-left: 4px solid #334155; }
+  .esc-card { border-left-color: #dc2626; }
+  .card header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .id { font-weight: 700; color: #64748b; }
+  .source { color: #94a3b8; font-size: .85rem; }
+  .badge { color: #fff; padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 600; }
+  .conf { margin-left: auto; color: #94a3b8; font-size: .8rem; }
+  .raw { font-style: italic; color: #cbd5e1; background: #0f172a; padding: 10px 12px; border-radius: 8px; margin: 0 0 12px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin-bottom: 12px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  .label { display: block; color: #64748b; font-size: .7rem; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 2px; }
+  .chip { display: inline-block; background: #0f172a; border-radius: 6px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: .8rem; }
+  .muted { color: #64748b; }
+  .summary { font-size: .9rem; line-height: 1.5; }
+  .escalation { margin-top: 12px; background: #450a0a; border-radius: 8px; padding: 10px 12px; font-size: .85rem; }
+  .escalation ul { margin: 6px 0 0; padding-left: 18px; }
+</style></head>
+<body><div class="wrap">
+  <h1>ArcVault — Triage Results</h1>
+  <p class="sub">Structured output from the intake &amp; triage pipeline.</p>
+  <div class="stats">
+    <div class="stat"><b>5</b><span>messages processed</span></div>
+    <div class="stat"><b>1</b><span>escalated to human review</span></div>
+    <div class="stat"><b>4</b><span>auto-routed</span></div>
+  </div>
+  <table>
+    <thead><tr><th>#</th><th>Source</th><th>Category</th><th>Priority</th><th>Conf</th><th>Final queue</th><th>Escalated</th></tr></thead>
+    <tbody><tr><td>1</td><td>Email</td><td>Bug Report</td><td>High</td><td>0.95</td><td>Engineering</td><td>—</td></tr><tr><td>2</td><td>Web Form</td><td>Feature Request</td><td>Low</td><td>0.95</td><td>Product</td><td>—</td></tr><tr><td>3</td><td>Support Portal</td><td>Billing Issue</td><td>Medium</td><td>0.95</td><td>Billing</td><td>—</td></tr><tr><td>4</td><td>Email</td><td>Technical Question</td><td>Medium</td><td>0.95</td><td>IT/Security</td><td>—</td></tr><tr><td>5</td><td>Web Form</td><td>Incident/Outage</td><td>High</td><td>0.99</td><td>Human Review (Escalation)</td><td>⚠ yes</td></tr></tbody>
+  </table>
+  
+    <article class="card ">
+      <header>
+        <span class="id">#1</span>
+        <span class="source">Email</span>
+        <span class="badge" style="background:#e11d48">Bug Report</span>
+        <span class="badge" style="background:#dc2626">High</span>
+        <span class="conf">conf 0.95</span>
+      </header>
+      <p class="raw">“Hi, I tried logging in this morning and keep getting a 403 error. My account is arcvault.io/user/jsmith. This started after your update last Tuesday.”</p>
+      <div class="grid">
+        <div><span class="label">Core issue</span>User receives a 403 error when attempting to log in after the recent update.</div>
+        <div><span class="label">Urgency</span>Login blocked after update</div>
+        <div><span class="label">Identifiers</span><span class="chip"><b>account</b>: arcvault.io/user/jsmith</span></div>
+        <div><span class="label">Routed to</span><b>Engineering</b></div>
+      </div>
+      <div class="summary"><span class="label">Summary</span>User jsmith reports a 403 error when trying to log in, which started after the latest update. This prevents access to the account and requires immediate investigation of the authentication flow.</div>
+      
+    </article>
+    <article class="card ">
+      <header>
+        <span class="id">#2</span>
+        <span class="source">Web Form</span>
+        <span class="badge" style="background:#7c3aed">Feature Request</span>
+        <span class="badge" style="background:#059669">Low</span>
+        <span class="conf">conf 0.95</span>
+      </header>
+      <p class="raw">“We&#x27;d love to see a bulk export feature for our audit logs. We&#x27;re a compliance-heavy org and this would save us hours every month.”</p>
+      <div class="grid">
+        <div><span class="label">Core issue</span>Request for a bulk export feature for audit logs.</div>
+        <div><span class="label">Urgency</span>low urgency</div>
+        <div><span class="label">Identifiers</span><span class="muted">none</span></div>
+        <div><span class="label">Routed to</span><b>Product</b></div>
+      </div>
+      <div class="summary"><span class="label">Summary</span>The customer is requesting a bulk export capability for audit logs to streamline compliance reporting. They note that this feature would save them hours each month. The next step is to forward the request to the product team for consideration.</div>
+      
+    </article>
+    <article class="card ">
+      <header>
+        <span class="id">#3</span>
+        <span class="source">Support Portal</span>
+        <span class="badge" style="background:#c2410c">Billing Issue</span>
+        <span class="badge" style="background:#d97706">Medium</span>
+        <span class="conf">conf 0.95</span>
+      </header>
+      <p class="raw">“Invoice #8821 shows a charge of $1,240 but our contract rate is $980/month. Can someone look into this?”</p>
+      <div class="grid">
+        <div><span class="label">Core issue</span>Invoice #8821 shows a charge of $1,240 but the contract rate is $980/month.</div>
+        <div><span class="label">Urgency</span>discrepancy in invoice amount</div>
+        <div><span class="label">Identifiers</span><span class="chip"><b>invoice_number</b>: 8821</span><span class="chip"><b>amount</b>: 1240</span><span class="chip"><b>contract_rate</b>: 980</span></div>
+        <div><span class="label">Routed to</span><b>Billing</b></div>
+      </div>
+      <div class="summary"><span class="label">Summary</span>The customer reports that invoice #8821 lists a $1,240 charge, whereas their contract rate is $980 per month. They are requesting an investigation into the billing discrepancy.</div>
+      
+    </article>
+    <article class="card ">
+      <header>
+        <span class="id">#4</span>
+        <span class="source">Email</span>
+        <span class="badge" style="background:#0369a1">Technical Question</span>
+        <span class="badge" style="background:#d97706">Medium</span>
+        <span class="conf">conf 0.95</span>
+      </header>
+      <p class="raw">“I&#x27;m not sure if this is the right place to ask, but is there a way to set up SSO with Okta? We&#x27;re evaluating switching our auth provider.”</p>
+      <div class="grid">
+        <div><span class="label">Core issue</span>User wants to know how to set up SSO with Okta.</div>
+        <div><span class="label">Urgency</span>no urgency</div>
+        <div><span class="label">Identifiers</span><span class="muted">none</span></div>
+        <div><span class="label">Routed to</span><b>IT/Security</b></div>
+      </div>
+      <div class="summary"><span class="label">Summary</span>The customer is evaluating a switch to Okta as their authentication provider and is asking if SSO can be configured with ArcVault. They need guidance on the setup process or documentation. The next step is to provide them with the relevant SSO integration guide or direct them to the support team for detailed assistance.</div>
+      
+    </article>
+    <article class="card esc-card">
+      <header>
+        <span class="id">#5</span>
+        <span class="source">Web Form</span>
+        <span class="badge" style="background:#b91c1c">Incident/Outage</span>
+        <span class="badge" style="background:#dc2626">High</span>
+        <span class="conf">conf 0.99</span>
+      </header>
+      <p class="raw">“Your dashboard stopped loading for us around 2pm EST. Checked our end — it&#x27;s definitely on yours. Multiple users affected.”</p>
+      <div class="grid">
+        <div><span class="label">Core issue</span>The dashboard stopped loading for multiple users.</div>
+        <div><span class="label">Urgency</span>multiple users affected, service down</div>
+        <div><span class="label">Identifiers</span><span class="muted">none</span></div>
+        <div><span class="label">Routed to</span><b>Human Review (Escalation)</b></div>
+      </div>
+      <div class="summary"><span class="label">Summary</span>The dashboard is not loading for multiple users since 2pm EST, indicating a service outage on our side. Immediate investigation is required to restore functionality.</div>
+      <div class="escalation"><b>⚠ Escalated to Human Review (Escalation)</b><ul><li>Classified as Incident/Outage</li><li>Escalation keyword(s): multiple users, stopped loading</li></ul></div>
+    </article>
+</div></body></html>

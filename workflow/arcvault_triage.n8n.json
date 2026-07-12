@@ -1,0 +1,276 @@
+{
+  "name": "ArcVault - Intake & Triage Pipeline",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "manual-trigger",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Five synthetic ArcVault inbound requests (assessment test data).\n// In production this node is replaced by the live Webhook path.\nconst samples = [\n  { id: 1, source: \"Email\",          raw_message: \"Hi, I tried logging in this morning and keep getting a 403 error. My account is arcvault.io/user/jsmith. This started after your update last Tuesday.\" },\n  { id: 2, source: \"Web Form\",       raw_message: \"We'd love to see a bulk export feature for our audit logs. We're a compliance-heavy org and this would save us hours every month.\" },\n  { id: 3, source: \"Support Portal\", raw_message: \"Invoice #8821 shows a charge of $1,240 but our contract rate is $980/month. Can someone look into this?\" },\n  { id: 4, source: \"Email\",          raw_message: \"I'm not sure if this is the right place to ask, but is there a way to set up SSO with Okta? We're evaluating switching our auth provider.\" },\n  { id: 5, source: \"Web Form\",       raw_message: \"Your dashboard stopped loading for us around 2pm EST. Checked our end - it's definitely on yours. Multiple users affected.\" }\n];\nreturn samples.map(s => ({ json: s }));\n"
+      },
+      "id": "sample-requests",
+      "name": "Sample Requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "arcvault-intake",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "webhook-live-intake",
+      "name": "Webhook (Live Intake)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        340
+      ],
+      "webhookId": "arcvault-intake"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize a live inbound webhook into the canonical {id, source, raw_message} shape.\n// Adapt the field names below to your form/email provider's payload.\nconst body = $json.body || $json;\nreturn [{ json: {\n  id: body.id || $now.toMillis(),\n  source: body.source || \"Webhook\",\n  raw_message: body.message || body.raw_message || body.text || \"\"\n} }];\n"
+      },
+      "id": "webhook-normalize",
+      "name": "Webhook Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const SYSTEM_PROMPT = `You are the intake-triage analyst for ArcVault, a B2B SaaS company. You receive ONE raw customer message (from email, a web form, or the support portal) and must classify, enrich, and summarize it. Return ONLY a valid JSON object - no markdown, no code fences, no commentary.\n\nCATEGORIES (choose exactly one):\n- \"Bug Report\": something is broken or behaving incorrectly for one or a few users (errors, failures, regressions after a change).\n- \"Feature Request\": a request for new or expanded functionality that does not exist today.\n- \"Billing Issue\": invoices, charges, payments, refunds, or contract/pricing discrepancies.\n- \"Technical Question\": a how-to, capability, or configuration question (e.g. integrations, setup). The product may already support it.\n- \"Incident/Outage\": a service is unavailable, degraded, or failing broadly (multiple users, \"down\", \"not loading\", widespread impact).\n\nPRIORITY (choose exactly one):\n- \"High\": blocks work, affects many users, active outage, revenue or security impact, or authentication completely broken.\n- \"Medium\": significant but not blocking - single-user bug, billing discrepancy, or a time-sensitive question.\n- \"Low\": no urgency - enhancements, general questions, or product evaluations.\n\nCONFIDENCE: a float 0.0-1.0 for how certain you are of the CATEGORY. Lower it below 0.70 when the message is ambiguous, plausibly spans two categories, or lacks the detail needed to be sure.\n\nENRICHMENT:\n- core_issue: one neutral sentence capturing the ask.\n- identifiers: an object of any concrete IDs/values mentioned (account, invoice_number, error_code, amounts, timeframe, component, integration, ...). Use {} if none are present. Do not invent values.\n- urgency_signal: one short phrase describing the urgency and why, grounded only in the message text.\n\nSUMMARY: 2-3 sentences written for the receiving team - what happened, the key facts, and the implied next step.\n\nOutput JSON with EXACTLY these keys:\n{\n  \"category\": \"<one of the five categories>\",\n  \"priority\": \"High | Medium | Low\",\n  \"confidence\": <float 0.0-1.0>,\n  \"core_issue\": \"<one sentence>\",\n  \"identifiers\": { },\n  \"urgency_signal\": \"<short phrase>\",\n  \"summary\": \"<2-3 sentences>\"\n}`;\n\n// Attach the prompt + per-message user content. This node is the single\n// source of truth for the prompt, and the canonical upstream reference\n// for the original message fields after the LLM call.\n// Attach the prompt + per-message user content. Iterate over ALL incoming\n// samples so every message is processed (not just the first).\nreturn $input.all().map(entry => {\n  const item = entry.json;\n  return { json: {\n    id: item.id,\n    source: item.source,\n    raw_message: item.raw_message,\n    systemPrompt: SYSTEM_PROMPT,\n    userPrompt: `Source: ${item.source}\\nMessage: ${item.raw_message}`\n  } };\n});"
+      },
+      "id": "build-prompt",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        60,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://openrouter.ai/api/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"openai/gpt-oss-20b:free\", temperature: 0, response_format: { type: \"json_object\" }, messages: [ { role: \"system\", content: $json.systemPrompt }, { role: \"user\", content: $json.userPrompt } ] }) }}",
+        "options": {}
+      },
+      "id": "llm-classify-&-enrich",
+      "name": "LLM: Classify & Enrich",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        300,
+        220
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ME",
+          "name": "OpenRouter API (Header Auth)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse each LLM response, then apply DETERMINISTIC routing + escalation.\n// Iterate over ALL items (one LLM response per sample), pairing each with its\n// original Build Prompt item by index. Routing is code, not LLM: auditable + stable.\nconst QUEUE_MAP = {\n  \"Bug Report\":        \"Engineering\",\n  \"Incident/Outage\":   \"Engineering\",\n  \"Feature Request\":   \"Product\",\n  \"Billing Issue\":     \"Billing\",\n  \"Technical Question\":\"IT/Security\"\n};\nconst KW = [\"outage\", \"down for all users\", \"multiple users\", \"stopped loading\", \"not loading\"];\nconst builds = $('Build Prompt').all();\n\nreturn $input.all().map((entry, i) => {\n  const src = builds[i].json;\n  let a;\n  try {\n    // HTTP node may nest the body under .body; content may be fenced with ```json.\n    const resp = entry.json.body || entry.json;\n    const msg = resp.choices[0].message;\n    let content = msg.content;\n    // Reasoning models (e.g. gpt-oss) sometimes return content:null and put the\n    // answer in `reasoning` — salvage the JSON object from there if so.\n    if ((content == null || (typeof content === 'string' && !content.trim())) && msg.reasoning) {\n      const m = String(msg.reasoning).match(/\\{[\\s\\S]*\\}/);\n      if (m) content = m[0];\n    }\n    if (typeof content !== 'string' || !content.trim()) throw new Error('empty content');\n    content = content.trim()\n      .replace(/^```json/i, '').replace(/^```/, '').replace(/```$/, '').trim();\n    a = JSON.parse(content);\n  } catch (e) {\n    a = { category: \"Unknown\", priority: \"Medium\", confidence: 0,\n          core_issue: src.raw_message, identifiers: {},\n          urgency_signal: \"unparseable model output\",\n          summary: \"Model output could not be parsed; routed to human review.\" };\n  }\n\n  const originalQueue = QUEUE_MAP[a.category] || \"Human Review (Escalation)\";\n  const reasons = [];\n  const conf = Number(a.confidence) || 0;\n  if (conf < 0.70) reasons.push(`Low confidence (${conf.toFixed(2)} < 0.70)`);\n  if (a.category === \"Incident/Outage\") reasons.push(\"Classified as Incident/Outage\");\n\n  const text = (src.raw_message || \"\").toLowerCase();\n  const hits = KW.filter(k => text.includes(k));\n  if (hits.length) reasons.push(`Escalation keyword(s): ${hits.join(\", \")}`);\n\n  if (a.category === \"Billing Issue\") {\n    const nums = (src.raw_message.match(/\\$\\s?[\\d,]+(?:\\.\\d+)?/g) || [])\n                   .map(n => Number(n.replace(/[^0-9.]/g, \"\")));\n    if (nums.length >= 2) {\n      const disc = Math.abs(Math.max(...nums) - Math.min(...nums));\n      if (disc > 500) reasons.push(`Billing discrepancy $${disc} > $500`);\n    }\n  }\n\n  const escalated = reasons.length > 0;\n  const finalQueue = escalated ? \"Human Review (Escalation)\" : originalQueue;\n\n  return { json: {\n    id: src.id,\n    source: src.source,\n    raw_message: src.raw_message,\n    classification: { category: a.category, priority: a.priority, confidence: conf },\n    enrichment: { core_issue: a.core_issue, identifiers: a.identifiers || {}, urgency_signal: a.urgency_signal },\n    routing: { original_queue: originalQueue, final_queue: finalQueue, escalated, escalation_reasons: reasons },\n    summary: a.summary,\n    processed_at: $now.toISO()\n  } };\n});"
+      },
+      "id": "parse,-route-&-escalate",
+      "name": "Parse, Route & Escalate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://webhook.site/REPLACE-WITH-YOUR-UNIQUE-ID",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "post-to-webhook.site-mock-downstream",
+      "name": "POST to Webhook.site (mock downstream)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        800,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "toJson",
+        "options": {
+          "fileName": "arcvault_output.json",
+          "format": true
+        }
+      },
+      "id": "records-to-json-file",
+      "name": "Records to JSON File",
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "arcvault_output.json",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "save-output-file",
+      "name": "Save Output File",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Sample Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sample Requests": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook (Live Intake)": {
+      "main": [
+        [
+          {
+            "node": "Webhook Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Normalize": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "LLM: Classify & Enrich",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM: Classify & Enrich": {
+      "main": [
+        [
+          {
+            "node": "Parse, Route & Escalate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse, Route & Escalate": {
+      "main": [
+        [
+          {
+            "node": "POST to Webhook.site (mock downstream)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Records to JSON File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Records to JSON File": {
+      "main": [
+        [
+          {
+            "node": "Save Output File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
